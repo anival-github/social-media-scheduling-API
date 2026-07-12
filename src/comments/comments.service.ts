@@ -1,4 +1,5 @@
 import { Injectable, UnprocessableEntityException } from '@nestjs/common';
+import { PlatformTokenService } from '../auth/platform-token.service';
 import { PlatformAdapterFactory } from '../platforms/factory/platform-adapter.factory';
 import { PostsService } from '../posts/posts.service';
 import { CommentCacheService } from './comment-cache.service';
@@ -18,6 +19,7 @@ export class CommentsService {
     private readonly commentRepository: CommentRepository,
     private readonly commentCacheService: CommentCacheService,
     private readonly adapterFactory: PlatformAdapterFactory,
+    private readonly platformTokenService: PlatformTokenService,
   ) {}
 
   async getComments(
@@ -42,10 +44,16 @@ export class CommentsService {
       cached = true;
       cachedAt = this.commentCacheService.getCachedAt(post);
     } else {
+      const accessToken = await this.platformTokenService.getValidAccessToken(
+        post.platformAccount,
+      );
       const result = await adapter.fetchComments(
         post.externalPostId,
-        post.platformAccount.accessToken,
-        { limit: query.limit, cursor: query.cursor },
+        accessToken,
+        {
+          limit: query.limit,
+          cursor: query.cursor,
+        },
       );
       await this.commentRepository.upsertFromPlatform(post.id, result.comments);
       await this.commentCacheService.touch(post.id, post.platform);
@@ -88,10 +96,13 @@ export class CommentsService {
       );
     }
 
+    const accessToken = await this.platformTokenService.getValidAccessToken(
+      post.platformAccount,
+    );
     const platformReply = await adapter.postReply(
       parent.externalCommentId,
       dto.content,
-      post.platformAccount.accessToken,
+      accessToken,
     );
 
     const reply = await this.commentRepository.createReply(

@@ -1,6 +1,7 @@
 import { NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { SocialPlatform } from '@prisma/client';
+import { PlatformTokenService } from '../auth/platform-token.service';
 import { PlatformAdapterFactory } from '../platforms/factory/platform-adapter.factory';
 import { PostsService } from '../posts/posts.service';
 import { CommentCacheService } from './comment-cache.service';
@@ -62,6 +63,10 @@ describe('CommentsService', () => {
     getAdapter: jest.fn().mockReturnValue(mockAdapter),
   };
 
+  const platformTokenService = {
+    getValidAccessToken: jest.fn().mockResolvedValue('token'),
+  };
+
   beforeEach(async () => {
     jest.clearAllMocks();
 
@@ -72,6 +77,7 @@ describe('CommentsService', () => {
         { provide: CommentRepository, useValue: commentRepository },
         { provide: CommentCacheService, useValue: commentCacheService },
         { provide: PlatformAdapterFactory, useValue: adapterFactory },
+        { provide: PlatformTokenService, useValue: platformTokenService },
       ],
     }).compile();
 

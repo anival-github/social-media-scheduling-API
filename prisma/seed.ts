@@ -31,7 +31,6 @@ async function main() {
       platformAccountId: account.id,
       platform: SocialPlatform.YOUTUBE,
       externalPostId: 'stub-video-id',
-      content: 'Seed video post for comment system testing',
       publishedAt: new Date('2026-07-01T12:00:00Z'),
     },
   });
