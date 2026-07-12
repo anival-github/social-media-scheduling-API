@@ -33,9 +33,12 @@ describe('TokenCryptoService', () => {
     );
   });
 
-  it('signs and verifies OAuth state', () => {
-    const state = service.signState('nonce-123');
-    expect(service.verifyState(state)).toBe(true);
-    expect(service.verifyState('tampered.state')).toBe(false);
+  it('signs and recovers a value, rejecting tampering', () => {
+    const payload = JSON.stringify({ n: 'nonce-123', exp: 123 });
+    const signed = service.sign(payload);
+
+    expect(service.verify(signed)).toBe(payload);
+    expect(service.verify('tampered.state')).toBeNull();
+    expect(service.verify(`${signed}x`)).toBeNull();
   });
 });

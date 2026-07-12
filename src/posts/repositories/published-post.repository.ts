@@ -71,4 +71,23 @@ export class PublishedPostRepository {
 
     return post;
   }
+
+  async findSummaryByIdOrThrow(postId: string): Promise<PublishedPostSummary> {
+    const post = await this.prisma.publishedPost.findUnique({
+      where: { id: postId },
+      select: {
+        id: true,
+        platformAccountId: true,
+        platform: true,
+        externalPostId: true,
+        publishedAt: true,
+      },
+    });
+
+    if (!post) {
+      throw new NotFoundException(`Published post ${postId} not found`);
+    }
+
+    return post;
+  }
 }

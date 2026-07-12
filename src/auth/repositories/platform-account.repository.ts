@@ -46,4 +46,22 @@ export class PlatformAccountRepository {
       },
     });
   }
+
+  updateTokens(
+    id: string,
+    data: {
+      accessToken: string;
+      refreshToken?: string;
+      tokenExpiresAt?: Date;
+    },
+  ): Promise<PlatformAccountRecord> {
+    return this.prisma.platformAccount.update({
+      where: { id },
+      data: {
+        accessToken: data.accessToken,
+        tokenExpiresAt: data.tokenExpiresAt,
+        ...(data.refreshToken ? { refreshToken: data.refreshToken } : {}),
+      },
+    });
+  }
 }

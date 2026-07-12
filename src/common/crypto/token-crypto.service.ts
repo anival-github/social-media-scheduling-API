@@ -5,6 +5,7 @@ import {
   createDecipheriv,
   createHmac,
   randomBytes,
+  timingSafeEqual,
 } from 'crypto';
 
 const ENCRYPTED_PREFIX = 'enc:v1:';
@@ -58,29 +59,47 @@ export class TokenCryptoService {
     ]).toString('utf8');
   }
 
-  signState(nonce: string): string {
+  /**
+   * Produces a tamper-evident, round-trippable token: base64url(value).hmac.
+   * Use for signed values that must be recovered later (e.g. OAuth state).
+   */
+  sign(value: string): string {
     const key = this.requireKey();
+    const encoded = Buffer.from(value, 'utf8').toString('base64url');
     const signature = createHmac('sha256', key)
-      .update(nonce)
+      .update(encoded)
       .digest('base64url');
 
-    return `${nonce}.${signature}`;
+    return `${encoded}.${signature}`;
   }
 
-  verifyState(state: string): boolean {
+  /**
+   * Verifies a token produced by {@link sign} and returns the original value,
+   * or null when the signature is missing or invalid.
+   */
+  verify(signed: string): string | null {
     const key = this.requireKey();
-    const separator = state.lastIndexOf('.');
+    const separator = signed.lastIndexOf('.');
     if (separator <= 0) {
-      return false;
+      return null;
     }
 
-    const nonce = state.slice(0, separator);
-    const signature = state.slice(separator + 1);
+    const encoded = signed.slice(0, separator);
+    const signature = signed.slice(separator + 1);
     const expected = createHmac('sha256', key)
-      .update(nonce)
+      .update(encoded)
       .digest('base64url');
 
-    return signature === expected;
+    const signatureBuf = Buffer.from(signature);
+    const expectedBuf = Buffer.from(expected);
+    if (
+      signatureBuf.length !== expectedBuf.length ||
+      !timingSafeEqual(signatureBuf, expectedBuf)
+    ) {
+      return null;
+    }
+
+    return Buffer.from(encoded, 'base64url').toString('utf8');
   }
 
   private requireKey(): Buffer {

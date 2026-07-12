@@ -1,118 +1,66 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { SocialPlatform } from '@prisma/client';
 import { randomBytes } from 'crypto';
-import axios from 'axios';
 import { TokenCryptoService } from '../common/crypto/token-crypto.service';
-import {
-  YoutubeOAuthConfig,
-  YOUTUBE_OAUTH_SCOPE,
-} from './config/youtube-oauth.config';
+import { OAuthProviderFactory } from './factory/oauth-provider.factory';
 import { PlatformAccountRepository } from './repositories/platform-account.repository';
 
-interface GoogleTokenResponse {
-  access_token: string;
-  refresh_token?: string;
-  expires_in?: number;
-  token_type: string;
+const STATE_TTL_MS = 10 * 60 * 1000;
+
+interface OAuthStatePayload {
+  p: SocialPlatform;
+  n: string;
+  exp: number;
 }
 
-interface YoutubeChannelListResponse {
-  items?: Array<{
-    id: string;
-    snippet?: {
-      title?: string;
-    };
-  }>;
+export interface ConnectedAccount {
+  accountId: string;
+  displayName: string;
+  externalId: string;
 }
 
 @Injectable()
 export class AuthService {
-  private readonly logger = new Logger(AuthService.name);
-
   constructor(
-    private readonly youtubeOAuth: YoutubeOAuthConfig,
+    private readonly providerFactory: OAuthProviderFactory,
     private readonly platformAccountRepository: PlatformAccountRepository,
     private readonly tokenCrypto: TokenCryptoService,
   ) {}
 
-  buildYoutubeConnectUrl(): string {
-    const state = this.tokenCrypto.signState(randomBytes(16).toString('hex'));
-    const params = new URLSearchParams({
-      client_id: this.youtubeOAuth.clientId,
-      redirect_uri: this.youtubeOAuth.callbackUrl,
-      response_type: 'code',
-      scope: YOUTUBE_OAUTH_SCOPE,
-      access_type: 'offline',
-      prompt: 'consent',
-      state,
-    });
+  buildConnectUrl(platform: SocialPlatform): string {
+    const provider = this.providerFactory.get(platform);
+    const payload: OAuthStatePayload = {
+      p: platform,
+      n: randomBytes(16).toString('hex'),
+      exp: Date.now() + STATE_TTL_MS,
+    };
+    const state = this.tokenCrypto.sign(JSON.stringify(payload));
 
-    return `${this.youtubeOAuth.authorizeUrl}?${params.toString()}`;
+    return provider.buildAuthorizeUrl(state);
   }
 
-  async handleYoutubeCallback(
+  async handleCallback(
+    platform: SocialPlatform,
     code: string,
     state: string,
-  ): Promise<{ accountId: string; displayName: string; channelId: string }> {
-    if (!this.tokenCrypto.verifyState(state)) {
-      throw new Error('Invalid OAuth state');
-    }
+  ): Promise<ConnectedAccount> {
+    this.assertValidState(state, platform);
 
-    const tokenResponse = await axios.post<GoogleTokenResponse>(
-      this.youtubeOAuth.tokenUrl,
-      new URLSearchParams({
-        code,
-        client_id: this.youtubeOAuth.clientId,
-        client_secret: this.youtubeOAuth.clientSecret,
-        redirect_uri: this.youtubeOAuth.callbackUrl,
-        grant_type: 'authorization_code',
-      }).toString(),
-      {
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        validateStatus: () => true,
-      },
-    );
+    const provider = this.providerFactory.get(platform);
+    const tokens = await provider.exchangeCode(code);
+    const identity = await provider.fetchAccountIdentity(tokens.accessToken);
 
-    if (tokenResponse.status >= 400) {
-      this.logger.error(
-        `YouTube token exchange failed: ${JSON.stringify(tokenResponse.data)}`,
-      );
-      throw new Error('Failed to exchange authorization code');
-    }
-
-    const channelResponse = await axios.get<YoutubeChannelListResponse>(
-      this.youtubeOAuth.channelsUrl,
-      {
-        params: { part: 'snippet', mine: true },
-        headers: {
-          Authorization: `Bearer ${tokenResponse.data.access_token}`,
-        },
-        validateStatus: () => true,
-      },
-    );
-
-    if (channelResponse.status >= 400) {
-      this.logger.error(
-        `YouTube channel lookup failed: ${JSON.stringify(channelResponse.data)}`,
-      );
-      throw new Error('Failed to fetch YouTube channel');
-    }
-
-    const channel = channelResponse.data.items?.[0];
-    if (!channel?.id) {
-      throw new Error('No YouTube channel found for this Google account');
-    }
-
-    const tokenExpiresAt = tokenResponse.data.expires_in
-      ? new Date(Date.now() + tokenResponse.data.expires_in * 1000)
+    const tokenExpiresAt = tokens.expiresInSeconds
+      ? new Date(Date.now() + tokens.expiresInSeconds * 1000)
       : undefined;
 
     const account = await this.platformAccountRepository.upsertOAuthAccount({
-      platform: this.youtubeOAuth.platform,
-      externalId: channel.id,
-      displayName: channel.snippet?.title ?? channel.id,
-      accessToken: this.tokenCrypto.encrypt(tokenResponse.data.access_token),
-      refreshToken: tokenResponse.data.refresh_token
-        ? this.tokenCrypto.encrypt(tokenResponse.data.refresh_token)
+      platform,
+      externalId: identity.externalId,
+      displayName: identity.displayName,
+      accessToken: this.tokenCrypto.encrypt(tokens.accessToken),
+      refreshToken: tokens.refreshToken
+        ? this.tokenCrypto.encrypt(tokens.refreshToken)
         : undefined,
       tokenExpiresAt,
     });
@@ -120,7 +68,31 @@ export class AuthService {
     return {
       accountId: account.id,
       displayName: account.displayName,
-      channelId: account.externalId,
+      externalId: account.externalId,
     };
+  }
+
+  private assertValidState(state: string, platform: SocialPlatform): void {
+    const payload = this.tokenCrypto.verify(state);
+    if (!payload) {
+      throw new BadRequestException('Invalid OAuth state');
+    }
+
+    let parsed: OAuthStatePayload;
+    try {
+      parsed = JSON.parse(payload) as OAuthStatePayload;
+    } catch {
+      throw new BadRequestException('Malformed OAuth state');
+    }
+
+    if (!parsed.exp || Date.now() > parsed.exp) {
+      throw new BadRequestException(
+        'OAuth state expired, please retry connect',
+      );
+    }
+
+    if (parsed.p !== platform) {
+      throw new BadRequestException('OAuth state platform mismatch');
+    }
   }
 }

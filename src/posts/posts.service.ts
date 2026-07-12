@@ -19,4 +19,8 @@ export class PostsService {
   ): Promise<PublishedPostSummary> {
     return this.publishedPostRepository.createFromAccount(dto);
   }
+
+  getPublishedPost(postId: string): Promise<PublishedPostSummary> {
+    return this.publishedPostRepository.findSummaryByIdOrThrow(postId);
+  }
 }

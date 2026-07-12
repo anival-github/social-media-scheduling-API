@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { SocialPlatform } from '@prisma/client';
-import axios, { AxiosRequestConfig, Method } from 'axios';
+import axios, { AxiosRequestConfig, AxiosResponse, Method } from 'axios';
 import { PlatformApiException } from '../../common/exceptions/platform-api.exception';
 import { PlatformAuthException } from '../../common/exceptions/platform-auth.exception';
 
@@ -33,7 +33,22 @@ export class PlatformHttpClient {
     };
 
     for (let attempt = 0; attempt <= retries; attempt++) {
-      const response = await axios.request<T>(axiosConfig);
+      let response: AxiosResponse<T>;
+
+      try {
+        response = await axios.request<T>(axiosConfig);
+      } catch (error) {
+        if (attempt < retries) {
+          await this.sleep(this.backoffMs(attempt));
+          continue;
+        }
+
+        const detail = error instanceof Error ? error.message : 'unknown error';
+        throw new PlatformApiException(
+          platform,
+          `Network error contacting platform: ${detail}`,
+        );
+      }
 
       if (response.status >= 200 && response.status < 300) {
         return response.data;
@@ -47,11 +62,10 @@ export class PlatformHttpClient {
       }
 
       if (response.status === 429 && attempt < retries) {
-        const delayMs = Math.min(1000 * 2 ** attempt, 8000);
         this.logger.warn(
-          `${platform} rate limited (429), retrying in ${delayMs}ms`,
+          `${platform} rate limited (429), retrying in ${this.backoffMs(attempt)}ms`,
         );
-        await this.sleep(delayMs);
+        await this.sleep(this.backoffMs(attempt));
         continue;
       }
 
@@ -63,6 +77,10 @@ export class PlatformHttpClient {
       platform,
       'Platform request failed after retries',
     );
+  }
+
+  private backoffMs(attempt: number): number {
+    return Math.min(1000 * 2 ** attempt, 8000);
   }
 
   private extractErrorMessage(data: unknown, status: number): string {
