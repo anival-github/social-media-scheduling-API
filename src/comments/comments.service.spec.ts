@@ -1,6 +1,7 @@
 import { NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { SocialPlatform } from '@prisma/client';
+import { TokenCryptoService } from '../common/crypto/token-crypto.service';
 import { PlatformAdapterFactory } from '../platforms/factory/platform-adapter.factory';
 import { PostsService } from '../posts/posts.service';
 import { CommentCacheService } from './comment-cache.service';
@@ -62,6 +63,10 @@ describe('CommentsService', () => {
     getAdapter: jest.fn().mockReturnValue(mockAdapter),
   };
 
+  const tokenCrypto = {
+    decryptIfNeeded: jest.fn((value: string) => value),
+  };
+
   beforeEach(async () => {
     jest.clearAllMocks();
 
@@ -72,6 +77,7 @@ describe('CommentsService', () => {
         { provide: CommentRepository, useValue: commentRepository },
         { provide: CommentCacheService, useValue: commentCacheService },
         { provide: PlatformAdapterFactory, useValue: adapterFactory },
+        { provide: TokenCryptoService, useValue: tokenCrypto },
       ],
     }).compile();
 

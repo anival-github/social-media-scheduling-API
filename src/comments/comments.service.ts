@@ -1,4 +1,5 @@
 import { Injectable, UnprocessableEntityException } from '@nestjs/common';
+import { TokenCryptoService } from '../common/crypto/token-crypto.service';
 import { PlatformAdapterFactory } from '../platforms/factory/platform-adapter.factory';
 import { PostsService } from '../posts/posts.service';
 import { CommentCacheService } from './comment-cache.service';
@@ -18,6 +19,7 @@ export class CommentsService {
     private readonly commentRepository: CommentRepository,
     private readonly commentCacheService: CommentCacheService,
     private readonly adapterFactory: PlatformAdapterFactory,
+    private readonly tokenCrypto: TokenCryptoService,
   ) {}
 
   async getComments(
@@ -44,7 +46,7 @@ export class CommentsService {
     } else {
       const result = await adapter.fetchComments(
         post.externalPostId,
-        post.platformAccount.accessToken,
+        this.resolveAccessToken(post.platformAccount.accessToken),
         { limit: query.limit, cursor: query.cursor },
       );
       await this.commentRepository.upsertFromPlatform(post.id, result.comments);
@@ -91,7 +93,7 @@ export class CommentsService {
     const platformReply = await adapter.postReply(
       parent.externalCommentId,
       dto.content,
-      post.platformAccount.accessToken,
+      this.resolveAccessToken(post.platformAccount.accessToken),
     );
 
     const reply = await this.commentRepository.createReply(
@@ -101,5 +103,9 @@ export class CommentsService {
     );
 
     return toCommentDto(reply);
+  }
+
+  private resolveAccessToken(storedToken: string): string {
+    return this.tokenCrypto.decryptIfNeeded(storedToken);
   }
 }

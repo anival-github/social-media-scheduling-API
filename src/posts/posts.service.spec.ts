@@ -9,6 +9,7 @@ describe('PostsService', () => {
 
   const publishedPostRepository = {
     findByIdWithAccountOrThrow: jest.fn(),
+    createFromAccount: jest.fn(),
   };
 
   beforeEach(async () => {
@@ -52,5 +53,25 @@ describe('PostsService', () => {
     await expect(service.getByIdWithAccountOrThrow('missing')).rejects.toThrow(
       NotFoundException,
     );
+  });
+
+  it('delegates createPublishedPost to repository', async () => {
+    const created = {
+      id: 'post-uuid',
+      platformAccountId: 'account-uuid',
+      platform: SocialPlatform.YOUTUBE,
+      externalPostId: 'video-id',
+      content: 'My video',
+      publishedAt: new Date(),
+    };
+    publishedPostRepository.createFromAccount.mockResolvedValue(created);
+
+    await expect(
+      service.createPublishedPost({
+        platformAccountId: 'account-uuid',
+        externalPostId: 'video-id',
+        content: 'My video',
+      }),
+    ).resolves.toBe(created);
   });
 });
