@@ -9,11 +9,10 @@ export class PostsController {
 
   @Post()
   @HttpCode(HttpStatus.CREATED)
-  createPublishedPost(
+  async createPublishedPost(
     @Body() dto: CreatePublishedPostDto,
   ): Promise<{ data: PublishedPostSummary }> {
-    return this.postsService
-      .createPublishedPost(dto)
-      .then((data) => ({ data }));
+    const data = await this.postsService.createPublishedPost(dto);
+    return { data };
   }
 }

@@ -42,7 +42,6 @@ model PublishedPost {
   platformAccount   PlatformAccount     @relation(fields: [platformAccountId], references: [id])
   platform          SocialPlatform
   externalPostId    String
-  content           String?
   publishedAt       DateTime
   status            PublishedPostStatus @default(PUBLISHED)
   commentsCache     CommentCache?

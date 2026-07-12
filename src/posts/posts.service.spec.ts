@@ -61,7 +61,6 @@ describe('PostsService', () => {
       platformAccountId: 'account-uuid',
       platform: SocialPlatform.YOUTUBE,
       externalPostId: 'video-id',
-      content: 'My video',
       publishedAt: new Date(),
     };
     publishedPostRepository.createFromAccount.mockResolvedValue(created);
@@ -70,7 +69,6 @@ describe('PostsService', () => {
       service.createPublishedPost({
         platformAccountId: 'account-uuid',
         externalPostId: 'video-id',
-        content: 'My video',
       }),
     ).resolves.toBe(created);
   });

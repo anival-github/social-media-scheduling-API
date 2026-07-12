@@ -3,6 +3,5 @@ export interface PublishedPostSummary {
   platformAccountId: string;
   platform: string;
   externalPostId: string;
-  content: string | null;
   publishedAt: Date;
 }

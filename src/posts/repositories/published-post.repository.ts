@@ -31,7 +31,6 @@ export class PublishedPostRepository {
           platformAccountId: account.id,
           platform: account.platform,
           externalPostId: dto.externalPostId,
-          content: dto.content,
           publishedAt: dto.publishedAt ? new Date(dto.publishedAt) : new Date(),
         },
         select: {
@@ -39,7 +38,6 @@ export class PublishedPostRepository {
           platformAccountId: true,
           platform: true,
           externalPostId: true,
-          content: true,
           publishedAt: true,
         },
       });
