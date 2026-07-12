@@ -1,0 +1,85 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum SocialPlatform {
+  YOUTUBE
+  INSTAGRAM
+  TWITTER
+  FACEBOOK
+  LINKEDIN
+}
+
+enum PublishedPostStatus {
+  PUBLISHED
+  FAILED
+  DELETED
+}
+
+model PlatformAccount {
+  id              String         @id @default(uuid())
+  platform        SocialPlatform
+  externalId      String
+  displayName     String
+  accessToken     String
+  refreshToken    String?
+  tokenExpiresAt  DateTime?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  publishedPosts  PublishedPost[]
+
+  @@unique([platform, externalId])
+}
+
+model PublishedPost {
+  id                String              @id @default(uuid())
+  platformAccountId String
+  platformAccount   PlatformAccount     @relation(fields: [platformAccountId], references: [id])
+  platform          SocialPlatform
+  externalPostId    String
+  content           String?
+  publishedAt       DateTime
+  status            PublishedPostStatus @default(PUBLISHED)
+  commentsCache     CommentCache?
+  comments          Comment[]
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+
+  @@unique([platform, externalPostId])
+  @@index([platformAccountId])
+}
+
+model Comment {
+  id                String        @id @default(uuid())
+  publishedPostId   String
+  publishedPost     PublishedPost @relation(fields: [publishedPostId], references: [id], onDelete: Cascade)
+  externalCommentId String
+  parentCommentId   String?
+  parentComment     Comment?      @relation("CommentReplies", fields: [parentCommentId], references: [id])
+  replies           Comment[]     @relation("CommentReplies")
+  authorName        String
+  authorExternalId  String?
+  content           String
+  platformCreatedAt DateTime
+  isReply           Boolean       @default(false)
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  @@unique([publishedPostId, externalCommentId])
+  @@index([publishedPostId])
+  @@index([parentCommentId])
+}
+
+model CommentCache {
+  id              String        @id @default(uuid())
+  publishedPostId String        @unique
+  publishedPost   PublishedPost @relation(fields: [publishedPostId], references: [id], onDelete: Cascade)
+  fetchedAt       DateTime
+  expiresAt       DateTime
+  lastSyncedAt    DateTime
+}
